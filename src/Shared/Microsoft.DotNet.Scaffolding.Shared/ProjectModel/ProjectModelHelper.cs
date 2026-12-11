@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Microsoft.DotNet.Scaffolding.Shared.ProjectModel
 {
@@ -23,14 +25,43 @@ namespace Microsoft.DotNet.Scaffolding.Shared.ProjectModel
             return shortTfm;
         }
 
-        public static string GetProjectAssetsFile(IProjectContext projectInformation)
+        internal static (string ExtensionsPath, string AssetsFile) ResolveProjectPaths(string projectPath, string msbuildOutput, ILogger logger)
         {
-            string projectFolder = Path.GetDirectoryName(projectInformation.ProjectFullPath);
-            if (!string.IsNullOrEmpty(projectFolder))
+            string projectDirectory = Path.GetDirectoryName(Path.GetFullPath(projectPath));
+            string defaultExtensionsPath = Path.Combine(projectDirectory, "obj");
+            JObject properties = null;
+            if (!string.IsNullOrWhiteSpace(msbuildOutput))
             {
-                return Path.Combine(projectFolder, "obj", "project.assets.json");
+                try
+                {
+                    properties = JObject.Parse(msbuildOutput)["Properties"] as JObject;
+                }
+                catch (JsonException ex)
+                {
+                    logger.LogMessage($"Could not read MSBuild properties for '{projectPath}': {ex.Message}", LogMessageLevel.Trace);
+                }
             }
-            return string.Empty;
+
+            return (ResolveProperty("MSBuildProjectExtensionsPath", defaultExtensionsPath),
+                    ResolveProperty("ProjectAssetsFile", Path.Combine(defaultExtensionsPath, "project.assets.json")));
+
+            string ResolveProperty(string name, string fallback)
+            {
+                if (properties?[name] is JValue { Value: string path } && !string.IsNullOrWhiteSpace(path))
+                {
+                    try
+                    {
+                        return Path.GetFullPath(path, projectDirectory);
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or PathTooLongException)
+                    {
+                        logger.LogMessage($"Invalid MSBuild property '{name}' for '{projectPath}': {ex.Message}", LogMessageLevel.Trace);
+                    }
+                }
+
+                logger.LogMessage($"Could not resolve '{name}' for '{projectPath}'. Using '{fallback}'.", LogMessageLevel.Trace);
+                return fallback;
+            }
         }
 
         internal static Dictionary<string, string> ShortTfmDictionary = new Dictionary<string, string>()

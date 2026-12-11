@@ -3,7 +3,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
+using System.Text;
+using Microsoft.DotNet.Scaffolding.Shared;
 using Microsoft.DotNet.Scaffolding.Shared.ProjectModel;
 using Microsoft.Extensions.Internal;
 using Newtonsoft.Json;
@@ -31,6 +34,43 @@ namespace Microsoft.Extensions.ProjectModel
             _configuration = configuration;
             _projectPath = projectPath;
             _targetLocation = targetsLocation;
+        }
+
+        internal static (string ExtensionsPath, string AssetsFile) EvaluateProjectPaths(string projectPath, string configuration, ILogger logger)
+        {
+            if (string.IsNullOrEmpty(Path.GetDirectoryName(projectPath)))
+            {
+                logger.LogMessage("Cannot evaluate intermediate paths without a project directory.", LogMessageLevel.Trace);
+                return (string.Empty, string.Empty);
+            }
+
+            var args = new List<string> { projectPath, "-nologo", "-getProperty:MSBuildProjectExtensionsPath,ProjectAssetsFile" };
+            if (!string.IsNullOrEmpty(configuration))
+            {
+                args.Add($"-p:Configuration={configuration}");
+            }
+
+            var output = new StringBuilder();
+            var errors = new StringBuilder();
+            try
+            {
+                var result = Command.CreateDotNet("msbuild", args)
+                    .OnOutputLine(line => output.AppendLine(line))
+                    .OnErrorLine(line => errors.AppendLine(line))
+                    .Execute();
+                if (result.ExitCode == 0)
+                {
+                    return ProjectModelHelper.ResolveProjectPaths(projectPath, output.ToString(), logger);
+                }
+
+                logger.LogMessage($"MSBuild could not evaluate intermediate paths for '{projectPath}' (exit code {result.ExitCode}):{Environment.NewLine}{errors}{output}", LogMessageLevel.Trace);
+            }
+            catch (Win32Exception ex)
+            {
+                logger.LogMessage($"Could not start MSBuild to evaluate intermediate paths for '{projectPath}': {ex.Message}", LogMessageLevel.Trace);
+            }
+
+            return ProjectModelHelper.ResolveProjectPaths(projectPath, null, logger);
         }
 
         public IProjectContext Build()

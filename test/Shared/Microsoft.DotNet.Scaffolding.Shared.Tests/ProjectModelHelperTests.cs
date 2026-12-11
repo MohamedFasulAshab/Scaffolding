@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.IO;
 using Microsoft.DotNet.Scaffolding.Shared.ProjectModel;
 using Xunit;
 
@@ -21,6 +22,51 @@ namespace Microsoft.DotNet.Scaffolding.Shared.Tests
                 string shortTfm = ProjectModelHelper.GetShortTfm(tfmMoniker);
                 Assert.Equal(shortTfm, shortTfms[i]);
             }
+        }
+
+        [Fact]
+        public void ResolveProjectPathsHonorsCustomProperties()
+        {
+            var directory = Path.GetTempPath();
+            var project = Path.Combine(directory, "Test.csproj");
+
+            var paths = ProjectModelHelper.ResolveProjectPaths(project,
+                """
+                {"Properties":{"MSBuildProjectExtensionsPath":"custom intermediate","ProjectAssetsFile":"custom assets/project.assets.json"}}
+                """, new ConsoleLogger());
+
+            Assert.Equal(Path.Combine(directory, "custom intermediate"), paths.ExtensionsPath);
+            Assert.Equal(Path.Combine(directory, "custom assets", "project.assets.json"), paths.AssetsFile);
+        }
+
+        [Fact]
+        public void ResolveProjectPathsKeepsDefaultObjPaths()
+        {
+            var directory = Path.GetTempPath();
+            var project = Path.Combine(directory, "Test.csproj");
+
+            var paths = ProjectModelHelper.ResolveProjectPaths(project,
+                """
+                {"Properties":{"MSBuildProjectExtensionsPath":"obj","ProjectAssetsFile":"obj/project.assets.json"}}
+                """, new ConsoleLogger());
+
+            Assert.Equal(Path.Combine(directory, "obj"), paths.ExtensionsPath);
+            Assert.Equal(Path.Combine(directory, "obj", "project.assets.json"), paths.AssetsFile);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("MSBuild diagnostic instead of properties")]
+        [InlineData("""{"Properties":{"MSBuildProjectExtensionsPath":"","ProjectAssetsFile":" "}}""")]
+        public void ResolveProjectPathsFallsBackToObj(string output)
+        {
+            var directory = Path.GetTempPath();
+            var project = Path.Combine(directory, "Test.csproj");
+
+            var paths = ProjectModelHelper.ResolveProjectPaths(project, output, new ConsoleLogger());
+
+            Assert.Equal(Path.Combine(directory, "obj"), paths.ExtensionsPath);
+            Assert.Equal(Path.Combine(directory, "obj", "project.assets.json"), paths.AssetsFile);
         }
     }
 }
