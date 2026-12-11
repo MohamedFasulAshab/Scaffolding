@@ -25,16 +25,28 @@ namespace Microsoft.DotNet.Scaffolding.Shared.ProjectModel
             return shortTfm;
         }
 
+        public static string GetProjectAssetsFile(IProjectContext projectInformation)
+        {
+            string projectFolder = Path.GetDirectoryName(projectInformation.ProjectFullPath);
+            if (!string.IsNullOrEmpty(projectFolder))
+            {
+                return Path.Combine(projectFolder, "obj", "project.assets.json");
+            }
+            return string.Empty;
+        }
+
         internal static (string ExtensionsPath, string AssetsFile) ResolveProjectPaths(string projectPath, string msbuildOutput, ILogger logger)
         {
             string projectDirectory = Path.GetDirectoryName(Path.GetFullPath(projectPath));
             string defaultExtensionsPath = Path.Combine(projectDirectory, "obj");
             JObject properties = null;
-            if (!string.IsNullOrWhiteSpace(msbuildOutput))
+            int jsonStart = msbuildOutput?.IndexOf('{') ?? -1;
+            int jsonEnd = msbuildOutput?.LastIndexOf('}') ?? -1;
+            if (jsonStart >= 0 && jsonEnd > jsonStart)
             {
                 try
                 {
-                    properties = JObject.Parse(msbuildOutput)["Properties"] as JObject;
+                    properties = JObject.Parse(msbuildOutput[jsonStart..(jsonEnd + 1)])["Properties"] as JObject;
                 }
                 catch (JsonException ex)
                 {

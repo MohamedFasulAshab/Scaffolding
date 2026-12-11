@@ -3,6 +3,7 @@
 
 using System.IO;
 using Microsoft.DotNet.Scaffolding.Shared.ProjectModel;
+using Newtonsoft.Json;
 using Xunit;
 
 namespace Microsoft.DotNet.Scaffolding.Shared.Tests
@@ -37,6 +38,41 @@ namespace Microsoft.DotNet.Scaffolding.Shared.Tests
 
             Assert.Equal(Path.Combine(directory, "custom intermediate"), paths.ExtensionsPath);
             Assert.Equal(Path.Combine(directory, "custom assets", "project.assets.json"), paths.AssetsFile);
+        }
+
+        [Fact]
+        public void ResolveProjectPathsIgnoresTextAroundProperties()
+        {
+            var directory = Path.GetTempPath();
+            var project = Path.Combine(directory, "Test.csproj");
+
+            var paths = ProjectModelHelper.ResolveProjectPaths(project,
+                """
+                MSBuild evaluation warning
+                {"Properties":{"MSBuildProjectExtensionsPath":"custom intermediate","ProjectAssetsFile":"custom assets/project.assets.json"}}
+                MSBuild evaluation finished
+                """, new ConsoleLogger());
+
+            Assert.Equal(Path.Combine(directory, "custom intermediate"), paths.ExtensionsPath);
+            Assert.Equal(Path.Combine(directory, "custom assets", "project.assets.json"), paths.AssetsFile);
+        }
+
+        [Fact]
+        public void ResolveProjectPathsHonorsAbsolutePathsWithTrailingSeparator()
+        {
+            var directory = Path.GetTempPath();
+            var project = Path.Combine(directory, "Test.csproj");
+            var extensionsPath = Path.Combine(directory, "custom intermediate") + Path.DirectorySeparatorChar;
+            var assetsFile = Path.Combine(extensionsPath, "project.assets.json");
+            var output = JsonConvert.SerializeObject(new
+            {
+                Properties = new { MSBuildProjectExtensionsPath = extensionsPath, ProjectAssetsFile = assetsFile }
+            });
+
+            var paths = ProjectModelHelper.ResolveProjectPaths(project, output, new ConsoleLogger());
+
+            Assert.Equal(extensionsPath, paths.ExtensionsPath);
+            Assert.Equal(assetsFile, paths.AssetsFile);
         }
 
         [Fact]
