@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.IO;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -173,6 +174,9 @@ public enum EmploymentType
         var (beforeExitCode, beforeOutput, beforeError) = await RunBuildAsync(_testProjectDir);
         Assert.True(beforeExitCode == 0, $"Project should build before scaffolding.\nOutput: {beforeOutput}\nError: {beforeError}");
 
+        var appSettingsPath = Path.Combine(_testProjectDir, "appsettings.json");
+        Assert.False(File.Exists(appSettingsPath), "Fixture should not contain appsettings.json before scaffolding.");
+
         var (cliExitCode, cliOutput, cliError) = await ScaffoldCliHelper.RunScaffoldAsync(
             TargetFramework,
             "blazor-crud",
@@ -182,6 +186,12 @@ public enum EmploymentType
             "--dbProvider", "sqlite-efcore",
             "--page", "CRUD");
         Assert.True(cliExitCode == 0, $"CLI scaffold should succeed.\nOutput: {cliOutput}\nError: {cliError}");
+
+        // Assert — appsettings.json was created at the project root with the SQLite connection string.
+        Assert.True(File.Exists(appSettingsPath), "appsettings.json should be created at the project root.");
+        JsonNode? appSettings = JsonNode.Parse(File.ReadAllText(appSettingsPath));
+        Assert.NotNull(appSettings);
+        Assert.Equal("Data Source=TestDbContext.db", appSettings?["ConnectionStrings"]?["TestDbContext"]?.GetValue<string>());
 
         // Assert — expected files were created.
         var blazorPagesDir = Path.Combine(_testProjectDir, "Components", "Pages", "TestModelPages");

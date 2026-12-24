@@ -84,6 +84,52 @@ public class AddAspNetConnectionStringStepTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_CreatesAppSettingsInBaseProjectPath_WhenNoAppSettingsFileIsFound()
+    {
+        // Arrange
+        string expectedConnectionStringName = "EmployeeDbContext";
+        string expectedConnectionString = "Data Source=employees.db";
+        string appSettingsPath = Path.Combine(_testProjectPath, "appsettings.json");
+
+        _mockFileSystem.Setup(fs => fs.EnumerateFiles(
+            _testProjectPath,
+            "appsettings.json",
+            SearchOption.AllDirectories))
+            .Returns(Array.Empty<string>());
+
+        _mockFileSystem.Setup(fs => fs.FileExists(appSettingsPath)).Returns(false);
+
+        string? capturedContent = null;
+        _mockFileSystem.Setup(fs => fs.WriteAllText(appSettingsPath, It.IsAny<string>()))
+            .Callback<string, string>((path, content) => capturedContent = content);
+
+        Mock<ITelemetryService> mockTelemetryService = new Mock<ITelemetryService>();
+        AddAspNetConnectionStringStep step = new AddAspNetConnectionStringStep(
+            NullLogger<AddAspNetConnectionStringStep>.Instance,
+            _mockFileSystem.Object,
+            mockTelemetryService.Object)
+        {
+            BaseProjectPath = _testProjectPath,
+            ConnectionStringName = expectedConnectionStringName,
+            ConnectionString = expectedConnectionString
+        };
+
+        // Act
+        bool result = await step.ExecuteAsync(_context, CancellationToken.None);
+
+        // Assert
+        Assert.True(result);
+        Assert.NotNull(capturedContent);
+
+        JsonNode? jsonContent = JsonNode.Parse(capturedContent);
+        Assert.NotNull(jsonContent);
+        Assert.NotNull(jsonContent["ConnectionStrings"]);
+        Assert.Equal(expectedConnectionString, jsonContent["ConnectionStrings"]?[expectedConnectionStringName]?.ToString());
+
+        _mockFileSystem.Verify(fs => fs.WriteAllText(appSettingsPath, It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_AddsConnectionString_WhenFileExistsWithoutConnectionStrings()
     {
         // Arrange
